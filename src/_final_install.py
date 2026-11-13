@@ -1,0 +1,338 @@
+# -*- coding: utf-8 -*-
+"""最终安装器：按「内容特征」识别条目并替换，彻底绕开名字↔记录映射问题
+   1) GT1G 8.4MB 图集 -> 304 的图集
+   2) 189952 字节的字库 .BIN -> 合并字库
+   3) 可解析的 MES -> 原地改写中文（官方 304 章节优先，其次机翻）
+   三个归档（archive00 / ARCHIVE/archive001 / archive002）都处理
+"""
+import sys, os, struct, csv, shutil, collections, json
+import re as _re
+_KANA = _re.compile('[\u3040-\u30ff]')
+sys.path.insert(0, r"D:\金手指")
+os.environ.setdefault('ARCH_REF', r"D:\金手指\_backup\archive00_orig.lnk")
+from _kit import VITA, REF304, load_table, lnk_path, names
+from _kit import _inflate
+from _k3rw import pack_entry
+from _mespatch import parse_slots, patch_mes
+
+NGP = os.environ.get('TARGET_NGP') or os.path.join(VITA, "FILE_NGP")
+ARC = os.path.join(NGP, "ARCHIVE")
+BAK = r"D:\金手指\_backup"
+BUILD_FONT = os.path.join(r"D:\金手指\_build\FILE_NGP\LANG_JP")
+ALIGN = 0x800
+NOFONT = os.environ.get('NO_FONT_REPLACE') == '1'
+
+FONT_G1T = os.path.join(BUILD_FONT, 'FONT_TSUKUBRDGOTHICSTD_D.G1T')
+FONT_BIN = os.environ.get('FONT_BIN_OVERRIDE') or os.path.join(BUILD_FONT, 'FONT_TSUKUBRDGOTHICSTD_D.BIN')
+
+
+# ---------- 繁体转换 ----------
+TRAD = os.environ.get('TRAD') == '1'
+_TRAD_MAP = {}
+_TRAD_CHAR = {}
+def _load_trad():
+    global _TRAD_MAP, _TRAD_CHAR
+    if _TRAD_MAP:
+        return
+    pth = os.path.join(r"D:\金手指\_work", 's2t_out.json')
+    if os.path.exists(pth):
+        _TRAD_MAP = json.load(open(pth, encoding='utf-8'))
+        for k, v in _TRAD_MAP.items():
+            if len(k) == len(v):
+                for a, b in zip(k, v):
+                    if a != b:
+                        _TRAD_CHAR[a] = b
+        print("繁体表: 整句 %d 条, 单字 %d 条" % (len(_TRAD_MAP), len(_TRAD_CHAR)))
+
+
+SUBST = os.environ.get('SUBST') == '1'
+_SUBST_MAP = {}
+def _load_subst():
+    global _SUBST_MAP
+    if _SUBST_MAP:
+        return
+    pth = os.path.join(r"D:\金手指\_work", 'subst.json')
+    if os.path.exists(pth):
+        _SUBST_MAP = json.load(open(pth, encoding='utf-8'))
+        print("替换表 %d 条" % len(_SUBST_MAP))
+
+
+def to_trad(t):
+    if not TRAD or not t:
+        return t
+    _load_trad()
+    v = _TRAD_MAP.get(t)
+    if not v:
+        v = ''.join(_TRAD_CHAR.get(c, c) for c in t)
+    if SUBST:
+        _load_subst()
+        v = ''.join(_SUBST_MAP.get(c, c) for c in v)
+    return v
+
+
+# ---------- 资源 ----------
+def load_tables():
+    jp = list(csv.DictReader(open(r"D:\金手指\565_text_jp.csv", encoding='utf-8-sig')))
+    zh = list(csv.DictReader(open(r"D:\金手指\565_text_zh_jp.csv", encoding='utf-8-sig')))
+    zm = {(r['file'], r['id']): r['text'] for r in zh}
+    m = {}
+    for a in jp:
+        t = zm.get((a['file'], a['id']), '').strip()
+        if t:
+            m[a['text']] = t
+    extra = os.path.join(r"D:\金手指\_work", 'extra_zh.json')
+    if os.path.exists(extra):
+        ex = json.load(open(extra, encoding='utf-8'))
+        n = 0
+        for k, v in ex.items():
+            if v and k not in m:
+                m[k] = v
+                n += 1
+        print("补译词条: %d" % n)
+    return m
+
+
+def official_map():
+    """304 官方简体：把 304 章节串与 565 章节串按序号配对，得到 日文->官方中文"""
+    def get(gd, nmsub):
+        nm = names(gd)
+        for i, n in enumerate(nm):
+            if n.upper().endswith(nmsub):
+                off, usz, csz, flg = load_table(gd)[i - 1]
+                f = open(lnk_path(gd), 'rb')
+                f.seek(off)
+                d = _inflate(f.read(csz), usz)
+                f.close()
+                return d
+        return None
+
+    m = {}
+    for k in range(1, 14):
+        a = get(REF304, '/MES_CHAPTER%d_JPN.BIN' % k)
+        b = get(VITA, '/MES_CHAPTER%d_JPN.BIN' % k)
+        if not a or not b:
+            continue
+        sa, sb = parse_slots(a), parse_slots(b)
+        if sa is None or sb is None:
+            continue
+        la = next((s['strs'] for s in sa if s['strs']), [])
+        lb = next((s['strs'] for s in sb if s['strs']), [])
+        if len(la) != len(lb):
+            continue
+        for (_, zh_t, _), (_, jp_t, _) in zip(la, lb):
+            if jp_t and zh_t and jp_t != zh_t:
+                m.setdefault(jp_t, zh_t)
+    return m
+
+
+def load_avail():
+    s = set()
+    for fn in ('FONT_TSUKUBRDGOTHICSTD_D.BIN', 'FONT_KAKUREISTD_M.BIN'):
+        p = os.path.join(BUILD_FONT, fn)
+        if not os.path.exists(p):
+            continue
+        d = open(p, 'rb').read()
+        mo = struct.unpack_from('<I', d, 0x0C)[0]
+        n = (len(d) - mo) // 2
+        cp = struct.unpack_from('<%dH' % n, d, mo)
+        s |= set(c for c, v in enumerate(cp) if v != 0xFFFF)
+    return s
+
+
+def sanitize(s, avail):
+    out = []
+    for ch in s:
+        o = ord(ch)
+        if o < 0x20 or ch == ' ' or o in avail:
+            out.append(ch)
+        else:
+            out.append('\u25a1')
+    return ''.join(out)
+
+
+# ---------- 归档 ----------
+def arch_table(path):
+    h = open(path, 'rb').read(0x40)
+    n = struct.unpack_from('<I', h, 8)[0]
+    f = open(path, 'rb')
+    f.seek(0x40)
+    t = f.read(n * 0x20)
+    f.close()
+    return h, n, [struct.unpack_from('<4Q', t, i * 0x20) for i in range(n)]
+
+
+def rebuild(path, recs, repl):
+    h = open(path, 'rb').read(0x40)
+    n = len(recs)
+    tbl = bytearray(open(path, 'rb').read()[0x40:0x40 + n * 0x20])
+    src = open(path, 'rb')
+    table_end = 0x40 + n * 0x20
+    data_start = min((r[0] for r in recs if r[2]), default=table_end)
+    prefix = b''
+    if data_start > table_end:
+        src.seek(table_end)
+        prefix = src.read(data_start - table_end)
+    tmp = path + '.new'
+    out = open(tmp, 'wb')
+    out.write(h)
+    out.write(bytes(tbl))
+    out.write(prefix)
+    pos = max(data_start, table_end + len(prefix))
+    for idx in range(n):
+        off, usz, csz, flg = recs[idx]
+        if idx in repl:
+            data = repl[idx]
+            blob = pack_entry(data)
+            usz2, csz2, flg2 = len(data), len(blob), 1
+        elif usz == 0 or csz == 0:
+            blob = b''
+            usz2, csz2, flg2 = 0, 0, 0
+        else:
+            src.seek(off)
+            blob = src.read(csz)
+            usz2, csz2, flg2 = usz, csz, flg
+        pad = 0
+        while (pos + pad) % ALIGN:
+            pad += 1
+        if pad:
+            out.write(b'\x00' * pad)
+            pos += pad
+        if blob:
+            out.write(blob)
+        struct.pack_into('<4Q', tbl, idx * 0x20, pos, usz2, csz2, flg2)
+        pos += len(blob)
+    size = pos
+    while size % ALIGN:
+        size += 1
+    out.seek(0x40)
+    out.write(bytes(tbl))
+    out.seek(0x10)
+    out.write(struct.pack('<I', size))
+    out.truncate(size)
+    out.close()
+    src.close()
+    shutil.move(tmp, path)
+    return size
+
+
+def translate_mes(data, jp2zh, official, avail, stats):
+    slots = parse_slots(data)
+    if slots is None:
+        return None
+    _tot = 0
+    _hit = 0
+    for _sl in slots:
+        for _t in _sl['strs']:
+            _s = _t[1]
+            if _s.strip():
+                _tot += 1
+                if _KANA.search(_s):
+                    _hit += 1
+    if _tot == 0 or _hit * 10 < _tot:
+        stats['nontext_skipped'] += 1
+        return None
+    reps = {}
+    for si, sl in enumerate(slots):
+        if not sl['strs']:
+            continue
+        lst = []
+        any_ = False
+        for (p, s, e) in sl['strs']:
+            t = official.get(s) or jp2zh.get(s)
+            if t:
+                t = to_trad(t)
+                t = t.replace('\u3000', ' ').replace('\u00a0', ' ')
+                lst.append(sanitize(t, avail))
+                any_ = True
+                stats['hits'] += 1
+            else:
+                lst.append(None)
+        if any_:
+            reps[si] = lst
+    if not reps:
+        return None
+    nd, ov = patch_mes(data, reps)
+    stats['overflow'] += max(ov, 0)
+    stats['files'] += 1
+    return nd
+
+
+def main():
+    jp2zh = load_tables()
+    official = official_map()
+    avail = load_avail()
+    print("机翻词条 %d, 官方章节词条 %d, 可用字形 %d" % (len(jp2zh), len(official), len(avail)))
+    g1t = open(FONT_G1T, 'rb').read()
+    fbin = open(FONT_BIN, 'rb').read()
+    print("字体: G1T %d 字节, BIN %d 字节" % (len(g1t), len(fbin)))
+
+    # 先把三个归档还原成原始状态，再各自原地打补丁（避免自污染）
+    ref00 = os.environ.get('ARCH_REF') or os.path.join(BAK, 'archive00_orig.lnk')
+    game00 = os.path.join(NGP, 'archive00.lnk')
+    shutil.copy2(ref00, game00)
+    print("archive00 已从原始参考复位:", os.path.getsize(game00))
+    for nmv in ('archive001.lnk', 'archive002.lnk'):
+        src = os.path.join(BAK, nmv)
+        if os.path.exists(src):
+            shutil.copy2(src, os.path.join(ARC, nmv))
+            print("%s 已从备份复位: %d" % (nmv, os.path.getsize(os.path.join(ARC, nmv))))
+
+    for path in (game00, os.path.join(ARC, 'archive001.lnk'), os.path.join(ARC, 'archive002.lnk')):
+        if not os.path.exists(path):
+            continue
+        h, n, recs = arch_table(path)
+        f = open(path, 'rb')
+        repl = {}
+        stats = collections.Counter()
+        kinds = collections.Counter()
+        for idx in range(n):
+            off, usz, csz, flg = recs[idx]
+            if usz == 0 or csz == 0:
+                continue
+            f.seek(off)
+            data = _inflate(f.read(csz), usz)
+            if len(data) != usz:
+                continue
+            if NOFONT:
+                pass
+            elif data[:4] == b'GT1G' and len(data) == 8388860:
+                repl[idx] = g1t
+                kinds['G1T'] += 1
+                continue
+            if os.environ.get('WHITE_KAKU') == '1' and len(data) == 262200 and data[:4] == b'GT1G':
+                import struct as _st
+                nb = _st.unpack_from('<I', data, 0x10)[0]
+                hdr = _st.unpack_from('<I', data, 0x0C)[0]
+                d2 = bytearray(data)
+                offs = _st.unpack_from('<%dI' % nb, d2, hdr)
+                for i2 in range(nb):
+                    pos = hdr + offs[i2]
+                    b = d2[pos]
+                    w = 1 << (d2[pos + 2] & 0x0F)
+                    h2 = 1 << (d2[pos + 2] >> 4)
+                    ds = _st.unpack_from('<I', d2, pos + 8)[0]
+                    hs = 8 + (ds if ds in (0x0c, 0x10, 0x14) else 0)
+                    st2 = pos + hs
+                    d2[st2:st2 + w * h2] = b'\xff' * (w * h2)
+                repl[idx] = bytes(d2)
+                kinds['KAKU'] += 1
+                continue
+            if (not NOFONT) and len(data) == 189952 and data[:8] == b'\x03\x00\x00\x00\x10\x00\x00\x00':
+                repl[idx] = fbin
+                kinds['FONTBIN'] += 1
+                continue
+            if data[:4] in (b'\x03\x00\x00\x00', b'\x06\x00\x00\x00'):
+                nd = translate_mes(data, jp2zh, official, avail, stats)
+                if nd and nd != data:
+                    repl[idx] = nd
+                    kinds['MES'] += 1
+        f.close()
+        print("== %s: 条目 %d -> 替换 %s, 文本 %d 条, 装不下 %d"
+              % (os.path.basename(path), n, dict(kinds), stats['hits'], stats['overflow']), flush=True)
+        if repl:
+            size = rebuild(path, recs, repl)
+            print("   重建 -> %d 字节" % size, flush=True)
+
+
+if __name__ == '__main__':
+    main()
