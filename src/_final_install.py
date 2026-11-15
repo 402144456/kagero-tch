@@ -312,27 +312,32 @@ def _style_colors(rows, w, h):
 
 
 def rewrite_ui_tex(data, spec, rec=0):
-    """按 {贴图号: 文字} 重绘 UI 贴图，返回新 G1T 字节（无改动则 None）"""
+    """按 {贴图号: 文字 或 {"box":[x0,y0,x1,y1],"text":…}} 重绘 UI 贴图"""
     from _g1t_edit import g1t_header, decode_tex, replace_texture_pixels
-    from _ui_render import render_label
+    import _ui_render as R
     h = g1t_header(data)
     out = data
     done = 0
-    for i, txt in sorted(spec.items()):
-        if not txt or i < 0 or i >= h['nb']:
+    for i, item in sorted(spec.items()):
+        if not item or i < 0 or i >= h['nb']:
             continue
         t, rows = decode_tex(data, h, i)
         if rows is None:
             print("  !! rec%d tex%d 数据不足，跳过" % (rec, i))
             continue
-        bb = _core_bbox(rows, t['w'], t['h'])
-        if bb is None:
-            print("  !! rec%d tex%d 原图全透明，跳过" % (rec, i))
-            continue
-        core, glow = _style_colors(rows, t['w'], t['h'])
-        new = render_label(txt, t['w'], t['h'], target_bbox=bb, path=FONT_UI,
-                           core_rgb=core, glow_rgb=glow,
-                           glow_alpha=0.7, glow_blur=3, glow_offset=(0, 2))
+        if isinstance(item, dict):
+            text = item.get('text')
+            box = item.get('box')
+            if not text or not box:
+                continue
+            new = R.draw_box(rows, t['w'], t['h'], box, text, path=FONT_UI,
+                             opaque=item.get('opaque'), cols=item.get('cols', 4),
+                             gh=item.get('gh'))
+        else:
+            new = R.render_whole(rows, t['w'], t['h'], item, path=FONT_UI)
+            if new is None:
+                print("  !! rec%d tex%d 原图全透明，跳过" % (rec, i))
+                continue
         out = replace_texture_pixels(out, t, new)
         done += 1
     if done:

@@ -117,5 +117,235 @@
   "107": "自由、夜",
   "108": "將世界染成灰色",
   "109": "黎明到來時"
+ },
+ "EQUIPMENTTRAPTEX_JPN.G1T": {
+  "0": "裝備列表"
+ },
+ "FREEENEMYTEX_JPN.G1T": {
+  "0": "敵人設定"
+ },
+ "FREEMENUTEX_JPN.G1T": {
+  "0": "目前的設定"
+ },
+ "FREESTAGETEX_JPN.G1T": {
+  "0": "關卡設定"
+ },
+ "EQUIPMENTTRAPQUESTTEX_JPN.G1T": {
+  "0": "任務裝備"
+ },
+ "STORYMENULANGTEX_JPN.G1T": {
+  "0": "卡艾莉亞",
+  "2": "維爾扎",
+  "3": "莉莉亞"
+ },
+ "CHAPTERSELECTLANGTEX_JPN.G1T": {
+  "1": "卡艾莉亞的委託",
+  "2": "維爾扎的委託",
+  "3": "莉莉亞的委託",
+  "4": "劇情概要"
+ },
+ "CHAPTERSTART1LANGTEX_JPN.G1T": {
+  "1": "審判的序幕"
+ },
+ "CHAPTERSTART2LANGTEX_JPN.G1T": {
+  "1": "高舉的正義"
+ },
+ "CHAPTERSTART3LANGTEX_JPN.G1T": {
+  "1": "暗中飛躍"
+ },
+ "CHAPTERSTART4LANGTEX_JPN.G1T": {
+  "1": "神聖的凶彈"
+ },
+ "CHAPTERSTART5LANGTEX_JPN.G1T": {
+  "1": "潛伏的黑暗"
+ },
+ "CHAPTERSTART6LANGTEX_JPN.G1T": {
+  "1": "奇妙的邂逅"
+ },
+ "CHAPTERSTART7LANGTEX_JPN.G1T": {
+  "1": "愉悅與熱情"
+ },
+ "CHAPTERSTART8LANGTEX_JPN.G1T": {
+  "1": "成對的深意"
+ },
+ "CHAPTERSTART9LANGTEX_JPN.G1T": {
+  "1": "強者的心"
+ },
+ "CHAPTERSTART9_2LANGTEX_JPN.G1T": {
+  "1": "以正義之名"
+ },
+ "CHAPTERSTART10LANGTEX_JPN.G1T": {
+  "1": "以正義之名"
+ },
+ "CHAPTERSTART11LANGTEX_JPN.G1T": {
+  "1": "甦醒的傳說"
+ },
+ "CHAPTERSTART11_2LANGTEX_JPN.G1T": {
+  "1": "甦醒的傳說"
+ },
+ "CHAPTERSTART12LANGTEX_JPN.G1T": {
+  "1": "終焉與開闢"
+ },
+ "CHAPTERSTART13LANGTEX_JPN.G1T": {
+  "1": "必然的再會"
+ },
+ "COMBOLANGTEX_JPN.G1T": {
+  "17": "華麗",
+  "18": "殘虐",
+  "19": "屈服"
+ },
+ "CROSSQUESTCHALLENGEMENULANGTEX_JPN.G1T": {
+  "0": "留言"
+ },
+ "CROSSQUESTCONDITIONLANGTEX_JPN.G1T": {
+  "0": "條件設定"
+ },
+ "CROSSQUESTCONFIRMLANGTEX_JPN.G1T": {
+  "0": "條件"
+ },
+ "CROSSQUESTCREATEMENULANGTEX_JPN.G1T": {
+  "0": "條件"
+ },
+ "ENEMYEDITPARAMETERLANGTEX_JPN.G1T": {
+  "0": "弱點選擇",
+  "1": "無效選擇",
+  "2": "抗性選擇"
+ },
+ "INGAMEINFOTEX_JPN.G1T": {
+  "1": "願望達成！",
+  "2": "捕獲達成！",
+  "3": "願望達成！",
+  "4": "願望達成！"
+ },
+ "REWARDRESULTLANGTEX_JPN.G1T": {
+  "0": "條件達成"
+ },
+ "TITLEPS4LANGTEX_JPN.G1T": {
+  "0": "資料下載",
+  "1": "安裝",
+  "2": "繼續旅程",
+  "3": "新建遊戲",
+  "5": "資料上傳"
+ },
+ "QUESTWINDOWLANGTEX_JPN.G1T": {
+  "0": "通關條件",
+  "2": "報酬 & 條件",
+  "4": {
+   "box": [
+    92,
+    0,
+    206,
+    32
+   ],
+   "text": "米蕾尼亞",
+   "gh": 14
+  },
+  "5": {
+   "box": [
+    92,
+    0,
+    206,
+    32
+   ],
+   "text": "蕾娜",
+   "gh": 14
+  },
+  "6": {
+   "box": [
+    92,
+    0,
+    206,
+    32
+   ],
+   "text": "艾莉西亞",
+   "gh": 14
+  },
+  "7": {
+   "box": [
+    92,
+    0,
+    206,
+    32
+   ],
+   "text": "蕾格莉娜",
+   "gh": 14
+  },
+  "8": {
+   "box": [
+    92,
+    0,
+    206,
+    32
+   ],
+   "text": "維爾吉莉",
+   "gh": 14
+  },
+  "9": {
+   "box": [
+    92,
+    0,
+    206,
+    32
+   ],
+   "text": "彼方",
+   "gh": 14
+  }
+ },
+ "MUSEUMPLAYRECORDLANGTEX_JPN.G1T": {
+  "0": "普洛修萊恩城",
+  "2": "巴爾馬基亞",
+  "4": "斯札吉尼遺跡",
+  "5": "夢魘",
+  "7": "拉普裡亞公園",
+  "10": {
+   "box": [
+    90,
+    0,
+    180,
+    32
+   ],
+   "text": "米蕾尼亞",
+   "gh": 14
+  },
+  "11": {
+   "box": [
+    90,
+    0,
+    180,
+    32
+   ],
+   "text": "蕾娜",
+   "gh": 14
+  },
+  "12": {
+   "box": [
+    90,
+    0,
+    180,
+    32
+   ],
+   "text": "艾莉西亞",
+   "gh": 14
+  },
+  "13": {
+   "box": [
+    90,
+    0,
+    180,
+    32
+   ],
+   "text": "蕾格莉娜",
+   "gh": 14
+  },
+  "14": {
+   "box": [
+    90,
+    0,
+    180,
+    32
+   ],
+   "text": "維爾吉莉",
+   "gh": 14
+  }
  }
 }
