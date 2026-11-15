@@ -251,30 +251,36 @@ def _load_outfix():
 
 # ---------- UI 语言贴图汉化 ----------
 FONT_UI = os.environ.get('FONT_UI') or r"C:\Windows\Fonts\msjhbd.ttc"
-_ui_rec = {}
+_ui_layers = {}
 _ui_loaded = [False]
+_UI_MAPS = {'a00': 'g1t_map_565.json', 'a01': 'g1t_map__001.json', 'a02': 'g1t_map__002.json'}
 def _load_ui():
     if _ui_loaded[0]:
         return
     _ui_loaded[0] = True
     spec_p = os.path.join(r"D:\金手指\_work", 'ui_text.json')
-    map_p = os.path.join(r"D:\金手指\_work", 'g1t_map_565.json')
-    if not (os.path.exists(spec_p) and os.path.exists(map_p)):
+    if not os.path.exists(spec_p):
         return
     spec = json.load(open(spec_p, encoding='utf-8'))
-    m = json.load(open(map_p, encoding='utf-8'))
-    lut = {}
-    for k, v in m.items():
-        lut[os.path.basename(k).upper()] = v
-    for name, d in spec.items():
-        rec = m.get(name.upper())
-        if rec is None:
-            rec = lut.get(os.path.basename(name).upper())
-        if rec is None:
-            print("  !! UI 贴图找不到记录号: %s" % name)
+    for tag, fn in _UI_MAPS.items():
+        mp = os.path.join(r"D:\金手指\_work", fn)
+        if not os.path.exists(mp):
             continue
-        _ui_rec[rec] = {int(k): v for k, v in d.items()}
-    print("UI 贴图规格: %d 个资源" % len(_ui_rec))
+        m = json.load(open(mp, encoding='utf-8'))
+        lut = {}
+        for k, v in m.items():
+            lut[os.path.basename(k).upper()] = v
+        d = {}
+        for name, sp in spec.items():
+            rec = m.get(name.upper())
+            if rec is None:
+                rec = lut.get(os.path.basename(name).upper())
+            if rec is None:
+                continue
+            d[rec] = {int(k): v for k, v in sp.items()}
+        if d:
+            _ui_layers[tag] = d
+    print("UI 贴图规格: %s" % ", ".join("%s %d 个资源" % (k, len(v)) for k, v in sorted(_ui_layers.items())))
 
 
 def _core_bbox(rows, w, h):
@@ -416,7 +422,9 @@ def main():
             shutil.copy2(src, os.path.join(ARC, nmv))
             print("%s 已从备份复位: %d" % (nmv, os.path.getsize(os.path.join(ARC, nmv))))
 
-    for path in (game00, os.path.join(ARC, 'archive001.lnk'), os.path.join(ARC, 'archive002.lnk')):
+    for layer, path in (('a00', game00),
+                        ('a01', os.path.join(ARC, 'archive001.lnk')),
+                        ('a02', os.path.join(ARC, 'archive002.lnk'))):
         if not os.path.exists(path):
             continue
         h, n, recs = arch_table(path)
@@ -461,8 +469,9 @@ def main():
                 kinds['FONTBIN'] += 1
                 continue
             _load_ui()
-            if idx in _ui_rec and data[:4] == b'GT1G':
-                nd = rewrite_ui_tex(data, _ui_rec[idx], idx)
+            spec_here = _ui_layers.get(layer, {})
+            if idx in spec_here and data[:4] == b'GT1G':
+                nd = rewrite_ui_tex(data, spec_here[idx], idx)
                 if nd:
                     repl[idx] = nd
                     kinds['UITEX'] += 1
