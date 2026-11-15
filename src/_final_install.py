@@ -312,7 +312,6 @@ def _style_colors(rows, w, h):
 
 
 def rewrite_ui_tex(data, spec, rec=0):
-    """按 {贴图号: 文字 或 {"box":[x0,y0,x1,y1],"text":…}} 重绘 UI 贴图"""
     from _g1t_edit import g1t_header, decode_tex, replace_texture_pixels
     import _ui_render as R
     h = g1t_header(data)
@@ -344,6 +343,84 @@ def rewrite_ui_tex(data, spec, rec=0):
         print("    UI 贴图 rec%d: 重绘 %d 张 (%s)" % (
             rec, done, ", ".join(str(k) for k in sorted(spec))))
     return out if done else None
+
+
+def apply_watermark(data, spec, rec=0, tag=''):
+    """把授权水印烙到指定贴图角上；spec={"tex":3,"xy":[x,y],"size":30,"alpha":175,"text":...}"""
+    from _g1t_edit import g1t_header, decode_tex, replace_texture_pixels
+    import _watermark as WM
+    h = g1t_header(data)
+    i = int(spec.get('tex', 0))
+    if i < 0 or i >= h['nb'] or not spec.get('text'):
+        return None
+    t, rows = decode_tex(data, h, i)
+    if rows is None:
+        return None
+    new = WM.stamp(rows, t['w'], t['h'], spec['text'], spec.get('xy', [t['w'] - 10, t['h'] - 10]),
+                   size=int(spec.get('size', 30)), alpha=int(spec.get('alpha', 170)),
+                   stroke=int(spec.get('stroke', 2)),
+                   color=tuple(spec.get('color', [255, 255, 255])),
+                   path=FONT_UI)
+    print("    水印 rec%d %s tex%d: %r" % (rec, os.path.basename(tag), i, spec['text']))
+    return replace_texture_pixels(data, t, new)
+
+
+_wm_layers = {}
+_wm_loaded = [False]
+def _load_watermark():
+    if _wm_loaded[0]:
+        return
+    _wm_loaded[0] = True
+    p = os.path.join(r"D:\金手指\_work", 'watermark.json')
+    if not os.path.exists(p):
+        return
+    spec = json.load(open(p, encoding='utf-8'))
+    for tag, fn in _UI_MAPS.items():
+        mp = os.path.join(r"D:\金手指\_work", fn)
+        if not os.path.exists(mp):
+            continue
+        m = json.load(open(mp, encoding='utf-8'))
+        lut = {}
+        for k, v in m.items():
+            lut[os.path.basename(k).upper()] = v
+        d = {}
+        for name, sp in spec.items():
+            rec = m.get(name.upper()) or lut.get(os.path.basename(name).upper())
+            if rec is not None:
+                d[rec] = sp
+        if d:
+            _wm_layers[tag] = d
+    print("水印规格: %s" % ", ".join("%s %d 处" % (k, len(v)) for k, v in sorted(_wm_layers.items())))
+
+
+_raw_layers = {}
+_raw_loaded = [False]
+def _load_raw():
+    """原样直出：某些贴图必须逐位元组用指定文件（例如已经确认好的 v1.4 标题贴图），不再重绘"""
+    if _raw_loaded[0]:
+        return
+    _raw_loaded[0] = True
+    p = os.path.join(r"D:\金手指\_work", 'raw_tex.json')
+    if not os.path.exists(p):
+        return
+    spec = json.load(open(p, encoding='utf-8'))
+    for tag, fn in _UI_MAPS.items():
+        mp = os.path.join(r"D:\金手指\_work", fn)
+        if not os.path.exists(mp):
+            continue
+        m = json.load(open(mp, encoding='utf-8'))
+        lut = {}
+        for k, v in m.items():
+            lut[os.path.basename(k).upper()] = v
+        d = {}
+        for name, src in spec.items():
+            rec = m.get(name.upper()) or lut.get(os.path.basename(name).upper())
+            fp = os.path.join(r"D:\金手指\_work", src)
+            if rec is not None and os.path.exists(fp):
+                d[rec] = open(fp, 'rb').read()
+        if d:
+            _raw_layers[tag] = d
+    print("原样直出: %s" % ", ".join("%s %d 处" % (k, len(v)) for k, v in sorted(_raw_layers.items())))
 
 
 _short_zh = {}
@@ -474,10 +551,24 @@ def main():
                 kinds['FONTBIN'] += 1
                 continue
             _load_ui()
+            _load_watermark()
+            _load_raw()
+            raw_here = _raw_layers.get(layer, {})
+            if idx in raw_here and data[:4] == b'GT1G':
+                repl[idx] = raw_here[idx]
+                kinds['RAWTEX'] += 1
+                continue
             spec_here = _ui_layers.get(layer, {})
-            if idx in spec_here and data[:4] == b'GT1G':
-                nd = rewrite_ui_tex(data, spec_here[idx], idx)
-                if nd:
+            wm_here = _wm_layers.get(layer, {})
+            if data[:4] == b'GT1G' and (idx in spec_here or idx in wm_here):
+                nd = data
+                if idx in spec_here:
+                    nd = rewrite_ui_tex(nd, spec_here[idx], idx) or nd
+                if idx in wm_here:
+                    nd2 = apply_watermark(nd, wm_here[idx], idx, tag=path)
+                    if nd2:
+                        nd = nd2
+                if nd != data:
                     repl[idx] = nd
                     kinds['UITEX'] += 1
                     continue
