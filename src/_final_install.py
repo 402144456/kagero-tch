@@ -57,6 +57,30 @@ def _load_subst():
         print("替换表 %d 条" % len(_SUBST_MAP))
 
 
+# 繁体用字精修（简转繁的常见错字：游→遊、里→裡、后→後、于→於…）
+_WORD_FIX = []
+_WORD_FIX_LOADED = [False]
+def _load_wordfix():
+    if _WORD_FIX_LOADED[0]:
+        return
+    _WORD_FIX_LOADED[0] = True
+    global _WORD_FIX
+    pth = os.path.join(r"D:\金手指\_work", 'trad_fix.json')
+    if os.path.exists(pth):
+        raw = json.load(open(pth, encoding='utf-8'))
+        _WORD_FIX = [(_re.compile(p), r) for p, r in raw]
+        print("用字修正规则 %d 条" % len(_WORD_FIX))
+
+
+def apply_wordfix(t):
+    _load_wordfix()
+    if not _WORD_FIX or not t:
+        return t
+    for rx, rep in _WORD_FIX:
+        t = rx.sub(rep, t)
+    return t
+
+
 def to_trad(t):
     if not TRAD or not t:
         return t
@@ -67,7 +91,7 @@ def to_trad(t):
     if SUBST:
         _load_subst()
         v = ''.join(_SUBST_MAP.get(c, c) for c in v)
-    return v
+    return apply_wordfix(v)
 
 
 # ---------- 资源 ----------
@@ -215,6 +239,112 @@ def rebuild(path, recs, repl):
     return size
 
 
+_out_fix = {}
+def _load_outfix():
+    global _out_fix
+    if _out_fix: return
+    pth = os.path.join(r"D:\金手指\_work", 'out_fix.json')
+    if os.path.exists(pth):
+        _out_fix = json.load(open(pth, encoding='utf-8'))
+        print("输出修正表 %d 条" % len(_out_fix))
+
+
+# ---------- UI 语言贴图汉化 ----------
+FONT_UI = os.environ.get('FONT_UI') or r"C:\Windows\Fonts\msjhbd.ttc"
+_ui_rec = {}
+_ui_loaded = [False]
+def _load_ui():
+    if _ui_loaded[0]:
+        return
+    _ui_loaded[0] = True
+    spec_p = os.path.join(r"D:\金手指\_work", 'ui_text.json')
+    map_p = os.path.join(r"D:\金手指\_work", 'g1t_map_565.json')
+    if not (os.path.exists(spec_p) and os.path.exists(map_p)):
+        return
+    spec = json.load(open(spec_p, encoding='utf-8'))
+    m = json.load(open(map_p, encoding='utf-8'))
+    lut = {}
+    for k, v in m.items():
+        lut[os.path.basename(k).upper()] = v
+    for name, d in spec.items():
+        rec = m.get(name.upper())
+        if rec is None:
+            rec = lut.get(os.path.basename(name).upper())
+        if rec is None:
+            print("  !! UI 贴图找不到记录号: %s" % name)
+            continue
+        _ui_rec[rec] = {int(k): v for k, v in d.items()}
+    print("UI 贴图规格: %d 个资源" % len(_ui_rec))
+
+
+def _core_bbox(rows, w, h):
+    xs = []
+    ys = []
+    for y in range(h):
+        base = y * w
+        for x in range(w):
+            if rows[base + x][3] > 200:
+                xs.append(x)
+                ys.append(y)
+    if not xs:
+        return None
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _style_colors(rows, w, h):
+    """从原图取主色：核心(高alpha)与影子(低alpha)各自的平均 RGB"""
+    cr = cg = cb = cn = 0
+    gr = gg = gb = gn = 0
+    for i, (r, g, b, a) in enumerate(rows):
+        if a >= 240:
+            cr += r; cg += g; cb += b; cn += 1
+        elif 24 <= a < 96:
+            gr += r; gg += g; gb += b; gn += 1
+    core = (cr // cn, cg // cn, cb // cn) if cn else (247, 247, 247)
+    glow = (gr // gn, gg // gn, gb // gn) if gn else (122, 122, 122)
+    return core, glow
+
+
+def rewrite_ui_tex(data, spec, rec=0):
+    """按 {贴图号: 文字} 重绘 UI 贴图，返回新 G1T 字节（无改动则 None）"""
+    from _g1t_edit import g1t_header, decode_tex, replace_texture_pixels
+    from _ui_render import render_label
+    h = g1t_header(data)
+    out = data
+    done = 0
+    for i, txt in sorted(spec.items()):
+        if not txt or i < 0 or i >= h['nb']:
+            continue
+        t, rows = decode_tex(data, h, i)
+        if rows is None:
+            print("  !! rec%d tex%d 数据不足，跳过" % (rec, i))
+            continue
+        bb = _core_bbox(rows, t['w'], t['h'])
+        if bb is None:
+            print("  !! rec%d tex%d 原图全透明，跳过" % (rec, i))
+            continue
+        core, glow = _style_colors(rows, t['w'], t['h'])
+        new = render_label(txt, t['w'], t['h'], target_bbox=bb, path=FONT_UI,
+                           core_rgb=core, glow_rgb=glow,
+                           glow_alpha=0.7, glow_blur=3, glow_offset=(0, 2))
+        out = replace_texture_pixels(out, t, new)
+        done += 1
+    if done:
+        print("    UI 贴图 rec%d: 重绘 %d 张 (%s)" % (
+            rec, done, ", ".join(str(k) for k in sorted(spec))))
+    return out if done else None
+
+
+_short_zh = {}
+def _load_short():
+    global _short_zh
+    if _short_zh: return
+    pth = os.path.join(r"D:\金手指\_work", 'short_zh.json')
+    if os.path.exists(pth):
+        _short_zh = json.load(open(pth, encoding='utf-8'))
+        print("短译表 %d 条" % len(_short_zh))
+
+
 def translate_mes(data, jp2zh, official, avail, stats):
     slots = parse_slots(data)
     if slots is None:
@@ -228,7 +358,9 @@ def translate_mes(data, jp2zh, official, avail, stats):
                 _tot += 1
                 if _KANA.search(_s):
                     _hit += 1
-    if _tot == 0 or _hit * 10 < _tot:
+    # 只处理「含假名」的条目：纯 ASCII/多语言英文表、BE 表（解出来是乱码，不含假名）都跳过
+    # 说明：以前用「假名占比≥10%」当闸门，导致 credits 这类以人名为主的文件被整包跳过；改成只看有没有假名
+    if _tot == 0 or _hit == 0:
         stats['nontext_skipped'] += 1
         return None
     reps = {}
@@ -240,8 +372,15 @@ def translate_mes(data, jp2zh, official, avail, stats):
         for (p, s, e) in sl['strs']:
             t = official.get(s) or jp2zh.get(s)
             if t:
+                _load_short()
+                if s in _short_zh:
+                    t = _short_zh[s]
                 t = to_trad(t)
                 t = t.replace('\u3000', ' ').replace('\u00a0', ' ')
+                _load_outfix()
+                for _k, _v in _out_fix.items():
+                    if _k in t:
+                        t = t.replace(_k, _v)
                 lst.append(sanitize(t, avail))
                 any_ = True
                 stats['hits'] += 1
@@ -321,6 +460,13 @@ def main():
                 repl[idx] = fbin
                 kinds['FONTBIN'] += 1
                 continue
+            _load_ui()
+            if idx in _ui_rec and data[:4] == b'GT1G':
+                nd = rewrite_ui_tex(data, _ui_rec[idx], idx)
+                if nd:
+                    repl[idx] = nd
+                    kinds['UITEX'] += 1
+                    continue
             if data[:4] in (b'\x03\x00\x00\x00', b'\x06\x00\x00\x00'):
                 nd = translate_mes(data, jp2zh, official, avail, stats)
                 if nd and nd != data:
