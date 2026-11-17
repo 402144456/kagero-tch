@@ -2,7 +2,7 @@
 """最终安装器：按「内容特征」识别条目并替换，彻底绕开名字↔记录映射问题
    1) GT1G 8.4MB 图集 -> 304 的图集
    2) 189952 字节的字库 .BIN -> 合并字库
-   3) 可解析的 MES -> 原地改写中文（官方 304 章节优先，其次机翻）
+   3) 可解析的 MES -> 原地改写中文（304 民间汉化章节优先，其次机翻）
    三个归档（archive00 / ARCHIVE/archive001 / archive002）都处理
 """
 import sys, os, struct, csv, shutil, collections, json
@@ -117,7 +117,8 @@ def load_tables():
 
 
 def official_map():
-    """304 官方简体：把 304 章节串与 565 章节串按序号配对，得到 日文->官方中文"""
+    """304 民間漢化簡體：把 304 章節串與 565 章節串按序號配對，得到 日文->304 漢化中文
+    （函式名 official_map 為歷史命名，PCSG00304 並非官方中文，而是民間漢化版）"""
     def get(gd, nmsub):
         nm = names(gd)
         for i, n in enumerate(nm):
@@ -488,7 +489,7 @@ def main():
     jp2zh = load_tables()
     official = official_map()
     avail = load_avail()
-    print("机翻词条 %d, 官方章节词条 %d, 可用字形 %d" % (len(jp2zh), len(official), len(avail)))
+    print("机翻词条 %d, 304汉化章节词条 %d, 可用字形 %d" % (len(jp2zh), len(official), len(avail)))
     g1t = open(FONT_G1T, 'rb').read()
     fbin = open(FONT_BIN, 'rb').read()
     print("字体: G1T %d 字节, BIN %d 字节" % (len(g1t), len(fbin)))
