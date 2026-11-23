@@ -2,7 +2,11 @@
 """影牢 565 汉化通用工具箱：K300 归档解包 + 纯 Python PNG 输出"""
 import struct, zlib, os, re
 
-VITA = r"C:\Users\qiu40\AppData\Roaming\Vita3K\Vita3K\ux0\app\PCSG00565"
+VITA = (os.environ.get('VITA_NGP')
+        or next((p for p in (r"C:\Users\qiu40\AppData\Roaming\Vita3K\Vita3K\ux0\app\PCSG00565",
+                             r"D:\Vita3K\Vita3K\ux0\app\PCSG00565")
+                 if os.path.isdir(p)),
+                r"D:\Vita3K\Vita3K\ux0\app\PCSG00565"))
 REF304 = r"D:\影牢\PCSG00304"
 OUT = r"D:\金手指\_work"
 

@@ -175,6 +175,46 @@ def sanitize(s, avail):
     return ''.join(out)
 
 
+# ---------- 丢失符号回填（? -> ・ / ⇔ / ™）----------
+# 翻译源（304 简体 / 机翻表）会把「・」「⇔」「™」写成半角「?」，
+# 结果游戏里显示成「戰鬥?垂直」「【職業順序】?登場順序」「YouTube?」。
+# 这三个符号原版字库都有（U+30FB=0x189 / U+21D4=0x103 / U+2122=0x1CB9），
+# 所以不需要异体字替换，按日文原文把它们补回去即可。
+# 判定用 JP 原串：JP 有符号、CN 里该符号变少、且 CN 有「?」才动手 —— 不会误伤正常问号。
+GLYPH_SYMS = '\u30fb\u21d4\u2122'         # ・ ⇔ ™
+_qstats = collections.Counter()
+
+
+def backfill_lost_symbols(jp, cn):
+    """把译文里被写成 '?' 的 ・/⇔/™ 按日文原串补回；长度不变（1 字符换 1 字符）"""
+    if not jp or not cn or '?' not in cn:
+        return cn
+    seq = [c for c in jp if c in GLYPH_SYMS]
+    if not seq:
+        return cn
+    have = collections.Counter(c for c in cn if c in GLYPH_SYMS)
+    todo = []
+    for c in seq:                      # 按 JP 出现顺序，扣掉译文里已经有的
+        if have[c] > 0:
+            have[c] -= 1
+        else:
+            todo.append(c)
+    if not todo:
+        return cn
+    out = []
+    k = 0
+    for ch in cn:                      # 从左到右填进 '?' 的位置
+        if ch == '?' and k < len(todo):
+            out.append(todo[k])
+            k += 1
+        else:
+            out.append(ch)
+    _qstats['filled'] += k
+    if k < len(todo):
+        _qstats['unplaced'] += len(todo) - k
+    return ''.join(out)
+
+
 # ---------- 归档 ----------
 def arch_table(path):
     h = open(path, 'rb').read(0x40)
@@ -470,7 +510,7 @@ def translate_mes(data, jp2zh, official, avail, stats):
                 for _k, _v in _out_fix.items():
                     if _k in t:
                         t = t.replace(_k, _v)
-                lst.append(sanitize(t, avail))
+                lst.append(sanitize(backfill_lost_symbols(s, t), avail))
                 any_ = True
                 stats['hits'] += 1
             else:
@@ -584,6 +624,10 @@ def main():
         if repl:
             size = rebuild(path, recs, repl)
             print("   重建 -> %d 字节" % size, flush=True)
+
+    if _qstats['filled'] or _qstats['unplaced']:
+        print("丢失符号回填: 补回 %d 处 (・/⇔/™), 无处可填 %d 处"
+              % (_qstats['filled'], _qstats['unplaced']), flush=True)
 
 
 if __name__ == '__main__':
